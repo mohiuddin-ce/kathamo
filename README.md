@@ -1,6 +1,10 @@
 # Kathamo — Beams, Frames, Columns & Trusses
 
-**Kathamo** (কাঠামো, Bangla for *structure*) · live at **https://kathamo.app**
+**Kathamo** (কাঠামো, Bangla for *structure*)
+
+### ▶ [Open the app — mohiuddin-ce.github.io/kathamo](https://mohiuddin-ce.github.io/kathamo/)
+
+No download or sign-in needed: click the link and it runs in your browser (phone or computer). The files below are the app's source code.
 
 A free, open-source structural analysis and design tool that runs entirely in the browser. Build **any 2D structure** (a beam, a column, a portal or multi-storey frame, a truss, a braced or gable frame) with your own supports and loads. It draws the **loads and reactions, axial force (N), shear force (SFD), bending moment (BMD) and deflected shape**, then **designs the members** (RC beams, RC columns, steel / general members) with step-by-step calculations.
 
