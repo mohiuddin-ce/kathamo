@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Kathamo — verification tests</title>
+  <style>
+    body { font: 14px/1.4 system-ui, sans-serif; margin: 24px; color: #1e293b; }
+    table { border-collapse: collapse; }
+    td, th { border-bottom: 1px solid #e2e8f0; padding: 4px 10px; text-align: left; font-variant-numeric: tabular-nums; }
+    .pass { color: #047857; font-weight: 600; } .fail { color: #b91c1c; font-weight: 700; }
+    #sum { font-size: 18px; margin: 10px 0 16px; }
+  </style>
+</head>
+<body>
+  <h1>Verification against textbook formulas</h1>
+  <div id="sum"></div>
+  <table><thead><tr><th>Case</th><th>Quantity</th><th>Expected</th><th>Computed</th><th>Result</th></tr></thead><tbody id="out"></tbody></table>
+  <script src="../js/solver.js"></script>
+  <script src="../js/design.js"></script>
+  <script src="../js/frame.js"></script>
+  <script>
+  (function () {
+    const rows = [];
+    let pass = 0, fail = 0;
+    function check(caseName, q, expected, got, relTol) {
+      relTol = relTol || 1e-4;
+      const ok = Math.abs(got - expected) <= relTol * Math.max(1, Math.abs(expected));
+      ok ? pass++ : fail++;
+      rows.push('<tr><td>' + caseName + '</td><td>' + q + '</td><td>' + (+expected).toFixed(5) + '</td><td>' + (+got).toFixed(5) + '</td><td class="' + (ok ? 'pass' : 'fail') + '">' + (ok ? 'PASS' : 'FAIL') + '</td></tr>');
+    }
+    function truthy(caseName, q, cond) {
+      cond ? pass++ : fail++;
+      rows.push('<tr><td>' + caseName + '</td><td>' + q + '</td><td>true</td><td>' + cond + '</td><td class="' + (cond ? 'pass' : 'fail') + '">' + (cond ? 'PASS' : 'FAIL') + '</td></tr>');
+    }
+    const A = BeamSolver.analyze;
+    const EI = 1e4;
+    let r;
+
+    // 1. simply supported, UDL
+    r = A({ L: 6, EI: EI, supports: [{ type: 'pin', x: 0 }, { type: 'roller', x: 6 }], loads: [{ type: 'udl', x1: 0, x2: 6, w: 10 }] });
+    check('SS beam, UDL w=10, L=6', 'R_A = wL/2', 30, r.reactions[0].R);
+    check('SS beam, UDL', 'M_max = wL²/8', 45, r.extremes.M.max.v);
+    check('SS beam, UDL', 'x of M_max', 3, r.extremes.M.max.x, 1e-3);
+    check('SS beam, UDL', 'δ_max = 5wL⁴/384EI', -5 * 10 * Math.pow(6, 4) / (384 * EI), r.extremes.dMax.v);
+    check('SS beam, UDL', 'V at x=0⁺ = wL/2', 30, r.shearAt(0, 1));
+
+    // 2. simply supported, eccentric point load
+    r = A({ L: 6, EI: EI, supports: [{ type: 'pin', x: 0 }, { type: 'roller', x: 6 }], loads: [{ type: 'point', x: 2, P: 20 }] });
+    check('SS beam, P=20 at a=2', 'R_A = Pb/L', 20 * 4 / 6, r.reactions[0].R);
+    check('SS beam, P at a', 'M under load = Pab/L', 20 * 2 * 4 / 6, r.momentAt(2, 1));
+    check('SS beam, P at a', 'δ under load = Pa²b²/3EIL', -20 * 4 * 16 / (3 * EI * 6), r.deflAt(2));
+
+    // 3. cantilever, tip load
+    r = A({ L: 3, EI: EI, supports: [{ type: 'fixed', x: 0 }], loads: [{ type: 'point', x: 3, P: 10 }] });
+    check('Cantilever, tip P=10, L=3', 'R = P', 10, r.reactions[0].R);
+    check('Cantilever, tip P', 'M_fixed = −PL', -30, r.momentAt(0, 1));
+    check('Cantilever, tip P', 'δ_tip = PL³/3EI', -10 * 27 / (3 * EI), r.deflAt(3));
+
+    // 4. cantilever, UDL
+    r = A({ L: 4, EI: EI, supports: [{ type: 'fixed', x: 4 }], loads: [{ type: 'udl', x1: 0, x2: 4, w: 5 }] });
+    check('Cantilever (fixed right), UDL w=5, L=4', 'M_fixed = −wL²/2', -40, r.momentAt(4, -1));
+    check('Cantilever, UDL', 'δ_tip = wL⁴/8EI', -5 * 256 / (8 * EI), r.deflAt(0));
+
+    // 5. fixed-fixed UDL
+    r = A({ L: 6, EI: EI, supports: [{ type: 'fixed', x: 0 }, { type: 'fixed', x: 6 }], loads: [{ type: 'udl', x1: 0, x2: 6, w: 12 }] });
+    check('Fixed–fixed, UDL w=12, L=6', 'M_end = −wL²/12', -36, r.momentAt(0, 1));
+    check('Fixed–fixed, UDL', 'M_mid = wL²/24', 18, r.momentAt(3, 1));
+    check('Fixed–fixed, UDL', 'δ_mid = wL⁴/384EI', -12 * 1296 / (384 * EI), r.deflAt(3));
+    check('Fixed–fixed, UDL', 'degree of indeterminacy', 2, r.stability.indeterminacy);
+
+    // 6. fixed-fixed central point load
+    r = A({ L: 4, EI: EI, supports: [{ type: 'fixed', x: 0 }, { type: 'fixed', x: 4 }], loads: [{ type: 'point', x: 2, P: 16 }] });
+    check('Fixed–fixed, central P=16, L=4', 'M_end = −PL/8', -8, r.momentAt(0, 1));
+    check('Fixed–fixed, central P', 'δ_mid = PL³/192EI', -16 * 64 / (192 * EI), r.deflAt(2));
+
+    // 7. propped cantilever UDL
+    r = A({ L: 4, EI: EI, supports: [{ type: 'fixed', x: 0 }, { type: 'roller', x: 4 }], loads: [{ type: 'udl', x1: 0, x2: 4, w: 10 }] });
+    check('Propped cantilever, UDL w=10, L=4', 'R_B = 3wL/8', 15, r.reactions[1].R);
+    check('Propped cantilever, UDL', 'M_A = −wL²/8', -20, r.momentAt(0, 1));
+    check('Propped cantilever, UDL', 'M+ max = 9wL²/128', 9 * 10 * 16 / 128, r.extremes.M.max.v, 1e-3);
+    check('Propped cantilever, UDL', 'contraflexure at L/4', 1, r.contraflexure[0], 1e-3);
+
+    // 8. two equal spans, UDL
+    r = A({ L: 10, EI: EI, supports: [{ type: 'pin', x: 0 }, { type: 'roller', x: 5 }, { type: 'roller', x: 10 }], loads: [{ type: 'udl', x1: 0, x2: 10, w: 10 }] });
+    check('Two-span continuous, UDL w=10, spans 5', 'R_end = 3wl/8', 18.75, r.reactions[0].R);
+    check('Two-span continuous, UDL', 'R_mid = 10wl/8', 62.5, r.reactions[1].R);
+    check('Two-span continuous, UDL', 'M_mid-support = −wl²/8', -31.25, r.momentAt(5, 1));
+
+    // 9. applied moment on simply supported beam
+    r = A({ L: 6, EI: EI, supports: [{ type: 'pin', x: 0 }, { type: 'roller', x: 6 }], loads: [{ type: 'moment', x: 2, M: 12 }] });
+    check('SS beam, clockwise M0=12 at a=2', 'R_A = −M0/L', -2, r.reactions[0].R);
+    check('SS beam, M0', 'M just left of a', -4, r.momentAt(2, -1));
+    check('SS beam, M0', 'M just right of a', 8, r.momentAt(2, 1));
+
+    // 10. triangular load on simply supported beam
+    r = A({ L: 6, EI: EI, supports: [{ type: 'pin', x: 0 }, { type: 'roller', x: 6 }], loads: [{ type: 'uvl', x1: 0, x2: 6, w1: 0, w2: 9 }] });
+    check('SS beam, triangular 0→9, L=6', 'R_A = w0L/6', 9, r.reactions[0].R);
+    check('SS beam, triangular', 'R_B = w0L/3', 18, r.reactions[1].R);
+    check('SS beam, triangular', 'M_max = w0L²/(9√3)', 9 * 36 / (9 * Math.sqrt(3)), r.extremes.M.max.v, 1e-3);
+    check('SS beam, triangular', 'δ_max = 0.006522 w0L⁴/EI', -0.0065222 * 9 * 1296 / EI, r.extremes.dMax.v, 1e-3);
+
+    // 11. Gerber beam
+    r = A({ L: 8, EI: EI, supports: [{ type: 'fixed', x: 0 }, { type: 'roller', x: 8 }], hinges: [3], loads: [{ type: 'udl', x1: 0, x2: 8, w: 10 }] });
+    check('Fixed + hinge at 3 + roller at 8, UDL 10', 'R_roller', 25, r.reactions[1].R);
+    check('Gerber beam', 'R_fixed', 55, r.reactions[0].R);
+    check('Gerber beam', 'M_fixed = −120', -120, r.momentAt(0, 1));
+    check('Gerber beam', 'M at hinge = 0', 0, r.momentAt(3, 1), 1e-6);
+    check('Gerber beam', 'statically determinate', 0, r.stability.indeterminacy);
+
+    // 12. unstable configurations
+    r = A({ L: 6, EI: EI, supports: [{ type: 'pin', x: 0 }, { type: 'roller', x: 6 }], hinges: [3], loads: [{ type: 'point', x: 2, P: 5 }] });
+    truthy('Pin + hinge + roller', 'detected as unstable', r.ok === false);
+    r = A({ L: 6, EI: EI, supports: [{ type: 'pin', x: 0 }], loads: [] });
+    truthy('Single pin', 'detected as unstable', r.ok === false);
+
+    // 13. equilibrium on a messy case
+    r = A({ L: 9, EI: EI, supports: [{ type: 'fixed', x: 0 }, { type: 'roller', x: 4 }, { type: 'pin', x: 7.5 }],
+      loads: [{ type: 'udl', x1: 1, x2: 6, w: 7 }, { type: 'uvl', x1: 5, x2: 9, w1: 3, w2: -2 }, { type: 'point', x: 9, P: 11 }, { type: 'moment', x: 2.2, M: -5 }] });
+    check('Mixed loads, 3 supports', 'V at right end = 0', 0, r.shearAt(9, 1), 1e-7);
+    check('Mixed loads, 3 supports', 'M at right end = 0', 0, r.momentAt(9, 1), 1e-7);
+    check('Mixed loads, 3 supports', 'δ at support = 0', 0, r.deflAt(4) * 1e6, 1e-6);
+
+    // ---- RC design ----
+    const p = { b: 300, h: 500, fc: 25, fy: 420, cover: 40, dstir: 10, db: 20, dbc: 16, code: 'aci318-19' };
+    const fl = RCDesign.flexure(200, p);
+    check('RC flexure b300 h500 f\'c25 fy420, Mu=200', 'd (mm)', 440, fl.d);
+    check('RC flexure', 'A_s,req (mm²) ≈ 1336', 1336.0, fl.AsReq, 2e-3);
+    truthy('RC flexure', 'φMn ≥ Mu', fl.cap.phiMn >= 200);
+    const big = RCDesign.flexure(450, p);
+    truthy('RC flexure, Mu=450', 'switches to doubly reinforced', big.doubly === true && big.ok);
+    const sh = RCDesign.shear(150, { b: 300, d: 440, fc: 25, fyt: 420, dstir: 10, legs: 2 });
+    check('RC shear, Vu=150', 'V_c = 0.17√f\'c·b·d (kN)', 112.2, sh.Vc, 1e-3);
+    truthy('RC shear', 'φVn ≥ Vu', sh.phiVn >= 150 && sh.ok);
+
+    // ---- guided support on the beam solver: guided at 0, pin at L → like a cantilever-free pair ----
+    r = A({ L: 4, EI: EI, supports: [{ type: 'guided', x: 0 }, { type: 'pin', x: 4 }], loads: [{ type: 'udl', x1: 0, x2: 4, w: 10 }] });
+    check('Guided (slider) at 0 + pin at 4, UDL 10', 'R_pin = wL', 40, r.reactions[1].R);
+    check('Guided + pin', 'M at slider = wL²/2', 80, r.momentAt(0, 1));
+
+    // ---- 2D frame / truss solver ----
+    const F = FrameSolver.analyze;
+    const E = 2e8, Ac = 0.01, Ic = 1e-4;
+    // simply supported beam modelled as a frame (two members), UDL
+    r = F({ nodes: [{ x: 0, y: 0, rx: 1, ry: 1 }, { x: 3, y: 0 }, { x: 6, y: 0, ry: 1 }],
+      members: [{ i: 0, j: 1, E: E, A: Ac, I: Ic }, { i: 1, j: 2, E: E, A: Ac, I: Ic }],
+      memberLoads: [{ m: 0, kind: 'dist', a: 0, b: 3, qy1: -10, qy2: -10, frame: 'global' }, { m: 1, kind: 'dist', a: 0, b: 3, qy1: -10, qy2: -10, frame: 'global' }] });
+    check('Frame solver: SS beam UDL 10, L=6', 'R = wL/2', 30, r.reactions[0].Ry);
+    check('Frame solver: SS beam', 'M mid = wL²/8', 45, r.members[0].M[r.members[0].M.length - 1]);
+    check('Frame solver: SS beam', 'δ mid = 5wL⁴/384EI', -5 * 10 * 1296 / (384 * E * Ic), r.disp[1].uy);
+
+    // propped cantilever as one member
+    r = F({ nodes: [{ x: 0, y: 0, rx: 1, ry: 1, rz: 1 }, { x: 4, y: 0, ry: 1 }], members: [{ i: 0, j: 1, E: E, A: Ac, I: Ic }],
+      memberLoads: [{ m: 0, kind: 'dist', a: 0, b: 4, qy1: -10, qy2: -10, frame: 'global' }] });
+    check('Frame solver: propped cantilever UDL', 'R_B = 3wL/8', 15, r.reactions[1].Ry);
+    check('Frame solver: propped cantilever', 'M_A = −wL²/8 (hogging)', -20, r.members[0].M[0]);
+    check('Frame solver: propped cantilever', 'max sagging = 9wL²/128', 11.25, r.members[0].eM.max, 2e-3);
+
+    // portal frame, fixed bases, very stiff beam, lateral load H at top
+    const H = 20, h = 4;
+    r = F({ nodes: [{ x: 0, y: 0, rx: 1, ry: 1, rz: 1 }, { x: 0, y: h }, { x: 6, y: h }, { x: 6, y: 0, rx: 1, ry: 1, rz: 1 }],
+      // columns made axially rigid too, so the result matches the textbook idealisation
+      members: [{ i: 0, j: 1, E: E, A: 100, I: Ic }, { i: 1, j: 2, E: E, A: 100, I: 100 }, { i: 2, j: 3, E: E, A: 100, I: Ic }],
+      nodeLoads: [{ n: 1, Fx: H, Fy: 0, Mz: 0 }] });
+    check('Portal frame, rigid beam, H=20 at top, h=4', 'base shear each = H/2', -10, r.reactions[0].Rx);
+    check('Portal frame', 'base moment = Hh/4', 20, Math.abs(r.reactions[0].Mz), 1e-4);
+    check('Portal frame', 'sway Δ = Hh³/(24EI)', H * h * h * h / (24 * E * Ic), r.disp[1].ux, 1e-4);
+
+    // triangular truss, load at apex
+    r = F({ nodes: [{ x: 0, y: 0, rx: 1, ry: 1 }, { x: 4, y: 0, ry: 1 }, { x: 2, y: 2 }],
+      members: [{ i: 0, j: 1, E: E, A: 1e-3, I: 1e-6, relI: true, relJ: true }, { i: 0, j: 2, E: E, A: 1e-3, I: 1e-6, relI: true, relJ: true }, { i: 1, j: 2, E: E, A: 1e-3, I: 1e-6, relI: true, relJ: true }],
+      nodeLoads: [{ n: 2, Fx: 0, Fy: -10, Mz: 0 }] });
+    check('Truss triangle, P=10 at apex', 'diagonal force = −5√2 (compression)', -5 * Math.SQRT2, r.members[1].N[0]);
+    check('Truss triangle', 'bottom chord = +5 (tension)', 5, r.members[0].N[0]);
+    check('Truss triangle', 'no bending in truss members', 0, r.members[1].eM.max, 1e-9);
+    check('Truss triangle', 'statically determinate', 0, r.indeterminacy);
+
+    // cantilever column, axial + lateral at top
+    r = F({ nodes: [{ x: 0, y: 0, rx: 1, ry: 1, rz: 1 }, { x: 0, y: 3 }], members: [{ i: 0, j: 1, E: E, A: Ac, I: Ic }],
+      nodeLoads: [{ n: 1, Fx: 10, Fy: -500, Mz: 0 }] });
+    check('Cantilever column, P=500, H=10 at top, L=3', 'N = −500 (compression)', -500, r.members[0].N[0]);
+    check('Cantilever column', '|M base| = HL', 30, Math.abs(r.members[0].M[0]));
+    check('Cantilever column', 'tip sway = HL³/3EI', 10 * 27 / (3 * E * Ic), r.disp[1].ux, 1e-4);
+
+    // Gerber beam via member end hinge
+    r = F({ nodes: [{ x: 0, y: 0, rx: 1, ry: 1, rz: 1 }, { x: 3, y: 0 }, { x: 8, y: 0, ry: 1 }],
+      members: [{ i: 0, j: 1, E: E, A: Ac, I: Ic, relJ: true }, { i: 1, j: 2, E: E, A: Ac, I: Ic }],
+      memberLoads: [{ m: 0, kind: 'dist', a: 0, b: 3, qy1: -10, qy2: -10, frame: 'global' }, { m: 1, kind: 'dist', a: 0, b: 5, qy1: -10, qy2: -10, frame: 'global' }] });
+    check('Frame solver: fixed + hinge at 3 + roller at 8', 'R roller = 25', 25, r.reactions[1].Ry);
+    check('Frame solver: Gerber', 'M fixed = −120', -120, r.members[0].M[0]);
+
+    // unstable: four-bar mechanism
+    r = F({ nodes: [{ x: 0, y: 0, rx: 1, ry: 1 }, { x: 0, y: 3 }, { x: 4, y: 3 }, { x: 4, y: 0, rx: 1, ry: 1 }],
+      members: [0, 1, 2].map(function (k) { return { i: k, j: k + 1, E: E, A: Ac, I: Ic, relI: true, relJ: true }; }),
+      nodeLoads: [{ n: 1, Fx: 5, Fy: 0, Mz: 0 }] });
+    truthy('Pin-jointed rectangle (mechanism)', 'detected as unstable', r.ok === false);
+
+    // ---- column & steel design ----
+    const cp = { b: 400, h: 400, fc: 25, fy: 420, cover: 40, dstir: 10, db: 20, code: 'aci318-19' };
+    const cv = RCDesign.columnCurve(cp, 8);
+    const Ast = 8 * Math.PI * 100;
+    check('RC column 400×400, 8–Ø20', 'φPn,max = 0.52·P0 (kN)', 0.52 * (0.85 * 25 * (160000 - Ast) + 420 * Ast) / 1e3, cv.phiPnMax);
+    const cd = RCDesign.column([{ Pu: 1500, Mu: 80 }], Object.assign({}, cp, { Lu: 3, K: 1 }));
+    truthy('RC column, Pu=1500, Mu=80', 'design found and OK', cd.ok && cd.n >= 4);
+    const sm = RCDesign.steelMember([{ Pu: 500, Mu: 0 }], { E: 200000, A: 5000, I: 50e6, S: 0, fy: 250, L: 4, K: 1 });
+    check('Steel column A=5000, r=100, L=4', 'φPn (AISC E3) kN', 1033.5, sm.phiPc, 2e-3);
+
+    document.getElementById('out').innerHTML = rows.join('');
+    document.getElementById('sum').innerHTML = '<span class="' + (fail ? 'fail' : 'pass') + '">' + pass + ' passed, ' + fail + ' failed</span>';
+    window.__testResult = { pass: pass, fail: fail };
+  })();
+  </script>
+</body>
+</html>
