@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kathamo — Beams, Frames, Columns &amp; Trusses</title>
+  <meta name="claude:search" content="Kathamo is a structural analysis and design calculator for civil engineers and students. You build a beam, frame, column or truss from supports, members and loads, and it draws reactions, axial force, shear force and bending moment diagrams and deflection, then designs RC beams, RC columns and steel members. Like a free 2D frame analysis program or SFD BMD calculator.">
+  <meta name="description" content="Free browser-based beam calculator: reactions, shear force diagram, bending moment diagram, deflection and reinforced-concrete beam design for any combination of loads and supports.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='10' width='28' height='5' rx='1' fill='%231d4ed8'/%3E%3Cpath d='M6 15l-4 8h8zM26 15l-4 8h8z' fill='%23334155'/%3E%3Cpath d='M16 2v7' stroke='%23dc2626' stroke-width='2.5'/%3E%3Cpath d='M12.5 6.5L16 10l3.5-3.5' fill='none' stroke='%23dc2626' stroke-width='2.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="10" width="28" height="5" rx="1" class="logo-beam"/><path d="M6 15l-4 8h8zM26 15l-4 8h8z" class="logo-sup"/><path d="M16 2v7M12.5 6.5L16 10l3.5-3.5" class="logo-load"/></svg>
+      <div>
+        <h1>Kathamo</h1>
+        <p>Beams · Frames · Columns · Trusses — SFD, BMD, deflection &amp; design <span class="units">SI units: m, kN, mm, MPa</span></p>
+      </div>
+    </div>
+    <nav class="modes no-print" role="tablist" aria-label="Structure type">
+      <button type="button" role="tab" data-mode="beam">Beam</button>
+      <button type="button" role="tab" data-mode="frame">Frame · Column · Truss</button>
+    </nav>
+    <div class="actions no-print">
+      <button id="btn-share" type="button" title="Copy a link that reproduces this model">Share link</button>
+      <button id="btn-export" type="button" title="Download the inputs as a JSON file">Export</button>
+      <label class="btn" title="Open a JSON file exported earlier">Import<input id="file-import" type="file" accept=".json,application/json" hidden></label>
+      <button id="btn-print" type="button" class="primary" title="Print or save the report as PDF">Print / PDF</button>
+    </div>
+  </header>
+
+  <main class="layout" id="ws-beam" hidden>
+    <!-- ================= INPUTS ================= -->
+    <aside class="panel" id="inputs">
+      <section class="card tool-card">
+        <select id="example" aria-label="Load an example"><option value="">Examples…</option></select>
+        <button type="button" id="beam-new" title="Clear everything and start from a blank beam">New (blank)</button>
+      </section>
+      <section class="card">
+        <h2><span class="num">1</span> Beam</h2>
+        <label class="field"><span>Total length L</span><input id="L" type="number" step="any" min="0"><em>m</em></label>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">2</span> Supports &amp; hinges</h2>
+        <p class="hint">Pin / roller restrain vertical movement, fixed also restrains rotation, guided (slider) restrains rotation only. An internal hinge releases moment.</p>
+        <div id="supports" class="rows"></div>
+        <button type="button" id="add-support" class="add">+ Add support / hinge</button>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">3</span> Loads</h2>
+        <p class="hint">Enter <b>unfactored</b> loads. Downward is positive (use a negative value for upward). x is measured from the left end. D = dead, L = live.</p>
+        <div id="loads" class="rows"></div>
+        <div class="add-row">
+          <button type="button" class="add" data-add="point">+ Point</button>
+          <button type="button" class="add" data-add="udl">+ UDL</button>
+          <button type="button" class="add" data-add="uvl">+ Varying</button>
+          <button type="button" class="add" data-add="moment">+ Moment</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">4</span> Section &amp; material</h2>
+        <div class="seg" role="radiogroup" aria-label="Section type">
+          <label><input type="radio" name="mode" value="rc" data-sec="mode"> RC rectangular</label>
+          <label><input type="radio" name="mode" value="custom" data-sec="mode"> Custom E, I</label>
+        </div>
+        <div id="rc-fields">
+          <div class="grid2">
+            <label class="field"><span>Width b</span><input type="number" step="any" data-sec="b"><em>mm</em></label>
+            <label class="field"><span>Depth h</span><input type="number" step="any" data-sec="h"><em>mm</em></label>
+            <label class="field"><span>f'c</span><input type="number" step="any" data-sec="fc"><em>MPa</em></label>
+            <label class="field"><span>fy (main)</span><input type="number" step="any" data-sec="fy"><em>MPa</em></label>
+            <label class="field"><span>fyt (stirrup)</span><input type="number" step="any" data-sec="fyt"><em>MPa</em></label>
+            <label class="field"><span>Clear cover</span><input type="number" step="any" data-sec="cover"><em>mm</em></label>
+            <label class="field"><span>Bottom bar Ø</span><select data-sec="dbar" class="bars"></select><em>mm</em></label>
+            <label class="field"><span>Top bar Ø</span><select data-sec="dtop" class="bars"></select><em>mm</em></label>
+            <label class="field"><span>Stirrup Ø</span><select data-sec="dstir" class="stirbars"></select><em>mm</em></label>
+            <label class="field"><span>Stirrup legs</span><select data-sec="legs"><option>2</option><option>3</option><option>4</option></select><em></em></label>
+          </div>
+          <label class="check"><input type="checkbox" data-sec="selfWeight"> Include self-weight (γ<sub>c</sub> = <input type="number" step="any" data-sec="gamma" class="tiny"> kN/m³) as dead load</label>
+          <label class="field"><span>Stiffness factor on I<sub>g</sub></span><input type="number" step="any" data-sec="Ifac"><em>× I<sub>g</sub></em></label>
+          <p class="hint">E<sub>c</sub> = 4700√f'c. Use 1.0 for gross-section (textbook) deflection, about 0.35–0.5 to approximate a cracked RC beam.</p>
+        </div>
+        <div id="custom-fields">
+          <div class="grid2">
+            <label class="field"><span>E</span><input type="number" step="any" data-sec="E"><em>GPa</em></label>
+            <label class="field"><span>I</span><input type="number" step="any" data-sec="I"><em>×10⁶ mm⁴</em></label>
+            <label class="field"><span>Self-weight</span><input type="number" step="any" data-sec="sw"><em>kN/m</em></label>
+          </div>
+          <p class="hint">Analysis only (any material, e.g. steel or timber). Reinforcement design needs the RC option.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">5</span> Load combinations &amp; checks</h2>
+        <div class="grid2">
+          <label class="field"><span>γ<sub>D</sub> (dead)</span><input type="number" step="any" data-set="gD"><em></em></label>
+          <label class="field"><span>γ<sub>L</sub> (live)</span><input type="number" step="any" data-set="gL"><em></em></label>
+        </div>
+        <label class="check"><input type="checkbox" data-set="use14"> Also check 1.4D (design uses the envelope)</label>
+        <label class="field"><span>Design code</span>
+          <select data-set="code">
+            <option value="aci318-19">ACI 318-19 (εt,tc = εty + 0.003)</option>
+            <option value="aci318-14">ACI 318-14 style (εt,tc = 0.005)</option>
+          </select><em></em></label>
+        <label class="field"><span>Total deflection limit</span>
+          <select data-set="deflLimit">
+            <option value="180">Span / 180</option>
+            <option value="240">Span / 240</option>
+            <option value="360">Span / 360</option>
+            <option value="480">Span / 480</option>
+          </select><em></em></label>
+        <p class="hint">Live-load deflection is checked against span/360. Cantilevers use 2 × overhang as the span.</p>
+      </section>
+    </aside>
+
+    <!-- ================= RESULTS ================= -->
+    <section class="results" id="results">
+      <div id="messages" aria-live="polite"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Loading diagram &amp; reactions</h2>
+          <label class="inline no-print">Results for
+            <select id="view" data-set="view"></select>
+          </label>
+        </div>
+        <svg id="svg-beam" class="fig fig-beam" role="img" aria-label="Beam loading diagram"></svg>
+        <p class="print-only" id="print-view"></p>
+      </div>
+
+      <div class="card">
+        <h2>Summary</h2>
+        <div id="summary" class="stats"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Diagrams</h2>
+          <label class="check inline no-print"><input type="checkbox" data-set="bmdTension"> Draw BMD on tension side</label>
+        </div>
+        <div id="readout" class="readout no-print">Move the pointer over a diagram to read values at any section.</div>
+        <svg id="svg-sfd" class="fig plot plot-sfd" role="img" aria-label="Shear force diagram"></svg>
+        <svg id="svg-bmd" class="fig plot plot-bmd" role="img" aria-label="Bending moment diagram"></svg>
+        <svg id="svg-defl" class="fig plot plot-defl" role="img" aria-label="Deflected shape"></svg>
+      </div>
+
+      <div class="card" id="design-card">
+        <h2>Reinforcement design <span class="badge-code" id="code-badge"></span></h2>
+        <div id="design-summary"></div>
+        <div class="sections">
+          <svg id="svg-sec-pos" class="fig sec" role="img" aria-label="Section at maximum positive moment"></svg>
+          <svg id="svg-sec-neg" class="fig sec" role="img" aria-label="Section at maximum negative moment"></svg>
+        </div>
+        <svg id="svg-elev" class="fig fig-elev" role="img" aria-label="Reinforcement layout"></svg>
+        <div id="design-steps"></div>
+      </div>
+
+      <div class="card">
+        <h2>Reactions for every load combination</h2>
+        <div id="react-table" class="table-wrap"></div>
+      </div>
+
+      <div class="card method">
+        <h2>Method &amp; notes</h2>
+        <ul>
+          <li>Analysis: direct stiffness method with Euler–Bernoulli beam elements (consistent loads), so statically indeterminate beams (fixed, propped, continuous, with hinges) are solved exactly. Shear and moment are then found by statics from the computed reactions.</li>
+          <li>Sign convention: upward reactions +, sagging moment +, shear + when the resultant on the left part acts upward, deflection + upward.</li>
+          <li>Design: ACI 318 ultimate strength design of a rectangular section — flexure (singly or doubly reinforced, strain compatibility check), shear (V<sub>c</sub> = 0.17√f'c·b·d, vertical stirrups), elastic deflection check.</li>
+          <li>Not included: pattern (checkerboard) live loading, long-term deflection multiplier, torsion, development/anchorage lengths, crack-width control. Always check results with a qualified engineer before construction.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= FRAME · COLUMN · TRUSS ======================= -->
+  <main class="layout" id="ws-frame" hidden>
+    <aside class="panel">
+      <section class="card tool-card">
+        <select id="f-example" aria-label="Load an example"><option value="">Examples…</option></select>
+        <button type="button" id="f-new" title="Clear everything and start from a blank model">New (blank)</button>
+      </section>
+
+      <section class="card">
+        <details id="gen">
+          <summary><b>Quick generator</b> <span class="muted small">— build a frame, truss or column from a few numbers</span></summary>
+          <label class="field"><span>Structure</span><select id="g-type"></select><em></em></label>
+          <div id="g-fields"></div>
+          <button type="button" id="g-run" class="primary">Generate (replaces model)</button>
+          <p class="hint">The result is an ordinary model: every node, member, section and load stays editable.</p>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">1</span> Nodes &amp; supports</h2>
+        <p class="hint">Joints and support points, x → right and y ↑ up, in metres. Choose a support type for each node (or Custom to tick exactly which movements are restrained).</p>
+        <div id="f-nodes" class="rows"></div>
+        <button type="button" id="f-add-node" class="add">+ Add node</button>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">2</span> Members</h2>
+        <p class="hint">Each member joins two nodes. Rigid members carry axial force, shear and moment; truss members are pin-ended (axial only). Tick a hinge to release the moment at that end.</p>
+        <div id="f-members" class="rows"></div>
+        <button type="button" id="f-add-member" class="add">+ Add member</button>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">3</span> Sections &amp; materials</h2>
+        <p class="hint">RC rectangle: E<sub>c</sub> = 4700√f'c, I = bh³/12 × factor (≈0.35 beams, 0.7 columns for cracked analysis). General: any material — steel, timber, aluminium.</p>
+        <div id="f-sections" class="rows"></div>
+        <div class="add-row">
+          <button type="button" class="add" data-fadd-sec="rc">+ RC section</button>
+          <button type="button" class="add" data-fadd-sec="general">+ General / steel section</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">4</span> Loads</h2>
+        <p class="hint">Unfactored loads by case (Dead, Live, Wind, Earthquake). Fx → positive, Fy ↓ positive, M ↻ clockwise positive. Member loads can act downward (gravity), horizontally, or perpendicular to the member.</p>
+        <div id="f-loads" class="rows"></div>
+        <div class="add-row">
+          <button type="button" class="add" data-fadd-load="node">+ Node load</button>
+          <button type="button" class="add" data-fadd-load="mpoint">+ Member point</button>
+          <button type="button" class="add" data-fadd-load="mdist">+ Member UDL / varying</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">5</span> Load combinations</h2>
+        <p class="hint">Edit, add or delete freely. Combinations that use a load case you have not entered are skipped automatically.</p>
+        <div id="f-combos" class="rows"></div>
+        <div class="add-row">
+          <button type="button" class="add" id="f-add-combo">+ Add combination</button>
+          <button type="button" class="add" id="f-reset-combos">Reset to ASCE 7 / BNBC set</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">6</span> Options</h2>
+        <label class="check"><input type="checkbox" data-fset="selfWeight"> Include member self-weight (γ × A) in dead load</label>
+        <label class="field"><span>Effective length factor K</span><input type="number" step="any" data-fset="K"><em></em></label>
+        <label class="field"><span>RC design code</span>
+          <select data-fset="code"><option value="aci318-19">ACI 318-19</option><option value="aci318-14">ACI 318-14 style (εt = 0.005)</option></select><em></em></label>
+        <label class="field"><span>Beam deflection limit</span>
+          <select data-fset="deflLimit"><option value="180">Span / 180</option><option value="240">Span / 240</option><option value="360">Span / 360</option><option value="480">Span / 480</option></select><em></em></label>
+      </section>
+    </aside>
+
+    <section class="results" id="f-results">
+      <div id="f-messages" aria-live="polite"></div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Model, loads &amp; reactions</h2>
+          <label class="inline no-print">Results for <select id="f-view"></select></label>
+        </div>
+        <svg id="f-svg-model" class="fig fmodel" role="img" aria-label="Structural model"></svg>
+        <p class="print-only" id="f-print-view"></p>
+      </div>
+      <div class="card hide-empty">
+        <h2>Summary</h2>
+        <div id="f-summary" class="stats"></div>
+      </div>
+      <div class="card hide-empty">
+        <div class="card-head">
+          <h2>Diagrams</h2>
+          <div class="tabs no-print" id="f-tabs" role="tablist">
+            <button type="button" data-d="N">Axial N</button><button type="button" data-d="V">Shear V</button><button type="button" data-d="M">Moment M</button><button type="button" data-d="D">Deflection</button>
+          </div>
+        </div>
+        <svg id="f-svg-N" class="fig fdiag fd-N" role="img" aria-label="Axial force diagram"></svg>
+        <svg id="f-svg-V" class="fig fdiag fd-V" role="img" aria-label="Shear force diagram"></svg>
+        <svg id="f-svg-M" class="fig fdiag fd-M" role="img" aria-label="Bending moment diagram"></svg>
+        <svg id="f-svg-D" class="fig fdiag fd-D" role="img" aria-label="Deflected shape"></svg>
+      </div>
+      <div class="card hide-empty">
+        <h2>Member design</h2>
+        <div id="f-design"></div>
+      </div>
+      <div class="card hide-empty">
+        <h2>Member forces</h2>
+        <div id="f-member-table" class="table-wrap"></div>
+      </div>
+      <div class="card hide-empty">
+        <h2>Node displacements &amp; reactions</h2>
+        <div id="f-node-table" class="table-wrap"></div>
+      </div>
+      <div class="card method">
+        <h2>Method &amp; notes</h2>
+        <ul>
+          <li>Analysis: 2D direct stiffness method, 3 degrees of freedom per node, Euler–Bernoulli members with axial, shear and bending; member end hinges by static condensation; truss members are pin-ended. Member loads use exact fixed-end forces; internal forces along each member come from statics, and the deflected shape from integrating M/EI.</li>
+          <li>Linear-elastic, first-order (no P-Δ). Second-order effects, pattern live loading and long-term deflection are not included.</li>
+          <li>Design: RC beams (flexure, shear), RC tied columns (P–M interaction diagram, ties, slenderness warning), steel/general members (AISC 360 LRFD axial + bending interaction). Always have final designs checked by a qualified engineer.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Kathamo (কাঠামো) · kathamo.app · open source (MIT) · for education and preliminary design — verify all results independently.
+  </footer>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="js/solver.js"></script>
+  <script src="js/design.js"></script>
+  <script src="js/draw.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/frame.js"></script>
+  <script src="js/frame-draw.js"></script>
+  <script src="js/frame-app.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
